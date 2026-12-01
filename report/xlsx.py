@@ -28,7 +28,9 @@ def build_workbook(metadata, sales, components):
             sheet = workbook.add_worksheet(name)
             last = len(columns) - 1
             sheet.merge_range(0, 0, 0, last, "VENTAS POR RECETAS", title)
-            sheet.merge_range(1, 0, 1, last, "%s | Punto de venta: %s" % (metadata["company"], metadata["pos"]))
+            selection = "%s | Puntos de venta: %s" % (metadata["company"], metadata["pos"])
+            sheet.merge_range(1, 0, 1, last, selection, note)
+            sheet.set_row(1, 30 * max(1, (len(selection) + 159) // 160))
             sheet.merge_range(2, 0, 2, last, "Del %s al %s | Zona horaria: %s" % (
                 metadata["date_start"].strftime("%d/%m/%Y"),
                 metadata["date_end"].strftime("%d/%m/%Y"), metadata["timezone"],
@@ -50,46 +52,46 @@ def build_workbook(metadata, sales, components):
             return sheet
 
         detail = prepare_sheet("Detalle", [
-            "Fecha de venta", "Pedido POS", "Factura", "Número FEL", "Producto vendido",
+            "Fecha de venta", "Compañía", "Punto de venta", "Pedido POS", "Factura", "Número FEL", "Producto vendido",
             "Cantidad vendida", "UdM venta", "Receta", "Componente",
             "Cantidad por unidad vendida", "Cantidad de componente", "UdM componente",
-        ], [19, 23, 23, 24, 34, 16, 14, 30, 34, 19, 19, 16])
+        ], [19, 26, 26, 23, 23, 24, 34, 16, 14, 30, 34, 19, 19, 16])
         row = 6
         for sale in sales:
             detail.write_row(row, 0, [
-                sale["date"], sale["order"], sale["invoice"], sale["fel"],
+                sale["date"], sale["company"], sale["pos"], sale["order"], sale["invoice"], sale["fel"],
                 sale["product"], sale["quantity"], sale["uom"], sale["bom"],
                 "", "", "", "",
             ], product)
             detail.write_datetime(row, 0, sale["date"], product_date)
-            detail.write_number(row, 5, sale["quantity"], product_number)
+            detail.write_number(row, 7, sale["quantity"], product_number)
             row += 1
             for component in sale["components"]:
                 # Keep references on every row for filtering, but count the sale only once.
                 detail.write_row(row, 0, [
-                    sale["date"], sale["order"], sale["invoice"], sale["fel"], sale["product"],
+                    sale["date"], sale["company"], sale["pos"], sale["order"], sale["invoice"], sale["fel"], sale["product"],
                     "", "", sale["bom"], component["product"],
                     component["per_unit"], component["quantity"], component["uom"],
                 ])
                 detail.write_datetime(row, 0, sale["date"], date)
-                detail.write_number(row, 9, component["per_unit"], number)
-                detail.write_number(row, 10, component["quantity"], number)
+                detail.write_number(row, 11, component["per_unit"], number)
+                detail.write_number(row, 12, component["quantity"], number)
                 detail.set_row(row, None, None, {"level": 1})
                 row += 1
         detail.outline_settings(True, False, True, False)
-        detail.autofilter(5, 0, max(5, row - 1), 11)
-        detail.print_area(0, 0, max(5, row - 1), 11)
+        detail.autofilter(5, 0, max(5, row - 1), 13)
+        detail.print_area(0, 0, max(5, row - 1), 13)
 
         summary = prepare_sheet("Resumen componentes", [
-            "Referencia", "Componente", "Cantidad neta", "Unidad de medida",
-        ], [22, 52, 24, 24])
+            "Compañía", "Referencia", "Componente", "Cantidad neta", "Unidad de medida",
+        ], [26, 22, 52, 24, 24])
         row = 6
         for component in components:
-            summary.write_row(row, 0, [component["reference"], component["product"], component["quantity"], component["uom"]])
-            summary.write_number(row, 2, component["quantity"], number)
+            summary.write_row(row, 0, [component["company"], component["reference"], component["product"], component["quantity"], component["uom"]])
+            summary.write_number(row, 3, component["quantity"], number)
             row += 1
         if not components:
-            summary.merge_range(6, 0, 6, 3, "Las ventas seleccionadas no tienen componentes de receta.", note)
-        summary.autofilter(5, 0, max(5, row - 1), 3)
-        summary.print_area(0, 0, max(6, row - 1), 3)
+            summary.merge_range(6, 0, 6, 4, "Las recetas seleccionadas no tienen componentes aplicables.", note)
+        summary.autofilter(5, 0, max(5, row - 1), 4)
+        summary.print_area(0, 0, max(6, row - 1), 4)
     return output.getvalue()

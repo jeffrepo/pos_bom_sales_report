@@ -1,31 +1,34 @@
 # Punto de Venta: Reporte de ventas por recetas
 
-Addon `pos_bom_sales_report` para **Odoo 18**, versión `18.0.1.0.0`.
+Addon `pos_bom_sales_report` para **Odoo 18**, versión `18.0.1.1.0`.
 La raíz del repositorio es directamente la raíz del addon.
 
-Genera un Excel con las ventas de un punto de venta y las cantidades de los
-componentes de sus recetas (listas de materiales). Incluye productos sin receta.
+Genera un Excel con las ventas de uno o varios puntos de venta y las cantidades
+de los componentes de sus recetas (listas de materiales). Incluye únicamente
+productos que tengan una receta activa aplicable.
 
 ## Uso
 
 1. Entrar como administrador de Punto de Venta.
 2. Abrir **Punto de Venta > Reportes > Ventas por recetas**.
-3. Seleccionar un punto de venta, fecha inicial y fecha final.
+3. Seleccionar uno o varios puntos de venta, fecha inicial y fecha final.
 4. Presionar **Exportar a Excel**.
 
 El período predeterminado es el mes calendario anterior. Ambos días se incluyen
 completos, utilizando la zona horaria del usuario. Se puede seleccionar un POS
-archivado para consultar sus ventas históricas.
+archivado para consultar sus ventas históricas. Se debe seleccionar al menos un
+POS. Si no hay ventas de productos con receta, se muestra un aviso.
 
 ## Contenido del Excel
 
-- **Detalle:** fecha de venta, pedido POS, factura, número FEL (si está disponible),
+- **Detalle:** fecha de venta, compañía, punto de venta, pedido POS, factura, número FEL (si está disponible),
   producto vendido, cantidad, unidad de venta y receta. Debajo de cada venta se
   muestran sus componentes, cantidad por unidad vendida, cantidad total y unidad.
   La cantidad vendida aparece una sola vez, evitando duplicarla al sumar filas.
 - **Resumen componentes:** cantidades netas por componente, convertidas a la
   unidad de inventario del componente para sumar correctamente recetas que usan
-  gramos y kilogramos, por ejemplo. Incluye exclusivamente componentes de recetas.
+  gramos y kilogramos, por ejemplo. Consolida los POS seleccionados dentro de cada
+  compañía y mantiene separadas las cantidades de compañías diferentes.
 
 Las filas de componentes se pueden contraer y las columnas permiten filtrar.
 Las ventas sin factura muestran **Sin factura** y conservan su pedido POS.
@@ -34,7 +37,9 @@ opcionales `fac_serie` y `fac_numero` se leen cuando existen.
 
 ## Reglas del reporte
 
-- Fuente: líneas de pedidos POS del punto de venta y compañía seleccionados.
+- Fuente: líneas de pedidos de los POS seleccionados en las compañías habilitadas.
+- Se excluyen los productos vendidos que no tengan una receta activa aplicable.
+  Sus componentes se siguen mostrando aunque no tengan una receta propia.
 - Fecha de filtro: fecha/hora de la venta (`pos.order.date_order`), no fecha de
   factura, pago o cierre de sesión.
 - Estados incluidos: pagado, contabilizado y facturado (`paid`, `done`, `invoiced`).
@@ -106,11 +111,12 @@ odoo-bin -d BASE_PRUEBAS -i pos_bom_sales_report --test-enable \
   --test-tags /pos_bom_sales_report --stop-after-init
 ```
 
-Cubren el ORM, selección de ventas, estados, fechas, aislamiento por POS,
-unidades de medida, devoluciones, productos sin receta y permisos.
+Cubren el ORM, selección de ventas, estados, fechas, selección de varios POS,
+aislamiento por compañía, unidades de medida, devoluciones, exclusión de
+productos sin receta y permisos.
 Las pruebas independientes no sustituyen instalar y ejecutar estas pruebas en
 Odoo. Antes de usarlo en Mayan, comparar un período corto contra sus facturas y
-recetas, incluyendo una devolución y un producto sin receta.
+recetas, incluyendo una devolución, varios POS y la exclusión de un producto sin receta.
 
 Referencias de compatibilidad:
 

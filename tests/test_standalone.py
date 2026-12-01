@@ -1,5 +1,6 @@
 """Run directly: python3 tests/test_standalone.py (no Odoo/database required)."""
 
+from copy import deepcopy
 from datetime import date, datetime, timedelta
 import importlib.util
 from io import BytesIO
@@ -23,19 +24,28 @@ utils = load_module("report_utils", ROOT / "report" / "utils.py")
 xlsx = load_module("report_xlsx", ROOT / "report" / "xlsx.py")
 
 
-def sample_workbook(product="Hamburguesa", component="Carne", with_recipe=True):
+def sample_workbook(product="Hamburguesa", component="Carne", with_components=True, multiple_pos=False):
     metadata = {
         "company": "Empresa de prueba", "pos": "Restaurante",
         "date_start": date(2026, 11, 1), "date_end": date(2026, 11, 30),
         "timezone": "America/Guatemala",
     }
     sales = [{
-        "date": datetime(2026, 11, 17, 12), "order": "POS/001", "invoice": "INV/001",
+        "date": datetime(2026, 11, 17, 12), "company": metadata["company"], "pos": metadata["pos"],
+        "order": "POS/001", "invoice": "INV/001",
         "fel": "SERIE-123", "product": product, "quantity": 10, "uom": "Unidades",
-        "bom": "Receta Hamburguesa" if with_recipe else "Sin receta",
-        "components": [{"product": component, "per_unit": 150, "quantity": 1500, "uom": "g"}] if with_recipe else [],
+        "bom": "Receta Hamburguesa",
+        "components": [{"product": component, "per_unit": 150, "quantity": 1500, "uom": "g"}] if with_components else [],
     }]
-    totals = [{"reference": "CARNE", "product": component, "quantity": 1.5, "uom": "kg"}] if with_recipe else []
+    totals = [{"company": metadata["company"], "reference": "CARNE", "product": component, "quantity": 1.5, "uom": "kg"}] if with_components else []
+    if multiple_pos:
+        metadata["pos"] += ", Piscina"
+        second = deepcopy(sales[0])
+        second.update({"pos": "Piscina", "order": "POS/002", "invoice": "INV/002", "quantity": 3})
+        if with_components:
+            second["components"][0]["quantity"] = 450
+            totals[0]["quantity"] = 1.95
+        sales.append(second)
     return xlsx.build_workbook(metadata, sales, totals)
 
 
@@ -79,33 +89,44 @@ class TestReportExcel(unittest.TestCase):
         book = load_workbook(BytesIO(sample_workbook()))
         self.assertEqual(book.sheetnames, ["Detalle", "Resumen componentes"])
         detail = book["Detalle"]
-        self.assertEqual(detail["F7"].value, 10)
-        self.assertIsNone(detail["F8"].value)
-        self.assertEqual(detail["J8"].value, 150)
-        self.assertEqual(detail["K8"].value, 1500)
-        self.assertEqual(detail["L8"].value, "g")
-        self.assertEqual(book["Resumen componentes"]["C7"].value, 1.5)
-        self.assertEqual(book["Resumen componentes"]["D7"].value, "kg")
+        self.assertEqual(detail["H7"].value, 10)
+        self.assertIsNone(detail["H8"].value)
+        self.assertEqual(detail["L8"].value, 150)
+        self.assertEqual(detail["M8"].value, 1500)
+        self.assertEqual(detail["N8"].value, "g")
+        self.assertEqual(book["Resumen componentes"]["D7"].value, 1.5)
+        self.assertEqual(book["Resumen componentes"]["E7"].value, "kg")
         self.assertEqual(detail["A7"].value, datetime(2026, 11, 17, 12))
-        self.assertEqual(detail["C8"].value, "INV/001")
-        self.assertEqual(detail["D8"].value, "SERIE-123")
+        self.assertEqual(detail["E8"].value, "INV/001")
+        self.assertEqual(detail["F8"].value, "SERIE-123")
 
     def test_excel_text_is_never_executable(self):
         book = load_workbook(BytesIO(sample_workbook(product='=HYPERLINK("https://example.com")', component="https://example.com")))
-        self.assertEqual(book["Detalle"]["E7"].data_type, "s")
-        self.assertEqual(book["Detalle"]["E8"].data_type, "s")
-        self.assertIsNone(book["Detalle"]["I8"].hyperlink)
+        self.assertEqual(book["Detalle"]["G7"].data_type, "s")
+        self.assertEqual(book["Detalle"]["G8"].data_type, "s")
+        self.assertIsNone(book["Detalle"]["K8"].hyperlink)
 
-    def test_no_recipe_still_exports_sale(self):
-        book = load_workbook(BytesIO(sample_workbook(with_recipe=False)))
-        self.assertEqual(book["Detalle"]["F7"].value, 10)
-        self.assertEqual(book["Detalle"]["H7"].value, "Sin receta")
-        self.assertIn("no tienen componentes", book["Resumen componentes"]["A7"].value)
+    def test_recipe_without_applicable_components(self):
+        book = load_workbook(BytesIO(sample_workbook(with_components=False)))
+        self.assertEqual(book["Detalle"]["H7"].value, 10)
+        self.assertEqual(book["Detalle"]["J7"].value, "Receta Hamburguesa")
+        self.assertIn("no tienen componentes aplicables", book["Resumen componentes"]["A7"].value)
+
+    def test_multiple_pos_are_identified_on_every_row(self):
+        book = load_workbook(BytesIO(sample_workbook(multiple_pos=True)))
+        detail = book["Detalle"]
+        self.assertEqual([detail.cell(row, 3).value for row in range(7, 11)],
+                         ["Restaurante", "Restaurante", "Piscina", "Piscina"])
+        self.assertEqual(detail["B7"].value, "Empresa de prueba")
+        self.assertEqual(detail["H9"].value, 3)
+        self.assertEqual(detail["M10"].value, 450)
+        self.assertIn("Restaurante, Piscina", detail["A2"].value)
+        self.assertEqual(book["Resumen componentes"]["D7"].value, 1.95)
 
     def test_readable_layout_and_scope_note(self):
         book = load_workbook(BytesIO(sample_workbook()))
         self.assertEqual(book["Detalle"].freeze_panes, "A7")
-        self.assertEqual(book["Detalle"].auto_filter.ref, "A6:L8")
+        self.assertEqual(book["Detalle"].auto_filter.ref, "A6:N8")
         self.assertEqual(book["Detalle"].row_dimensions[8].outlineLevel, 1)
         self.assertIn("vigente al exportar", book["Detalle"]["A4"].value)
         self.assertIn("America/Guatemala", book["Detalle"]["A3"].value)

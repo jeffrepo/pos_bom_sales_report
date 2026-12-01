@@ -1,7 +1,7 @@
 {
     "name": "Punto de Venta: Reporte de ventas por recetas",
     "summary": "Ventas y componentes de recetas por punto de venta y fechas en Excel",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.1.0",
     "author": "Silva technologies",
     "category": "Sales/Point of Sale",
     "license": "LGPL-3",
